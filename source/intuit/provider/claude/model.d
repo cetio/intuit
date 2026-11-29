@@ -1,7 +1,8 @@
 /// Anthropic Claude model implementation with Messages API parameters.
 module intuit.provider.claude.model;
 
-import intuit.exception : EndpointException;
+import intuit.context : Context, AssistantMessage, ToolMessage;
+import intuit.exception : EndpointException, FormatException;
 import intuit.json : fromJSON;
 import intuit.model;
 import intuit.response;
@@ -34,6 +35,33 @@ class ClaudeModelConfig : ModelConfig
     this(string name)
     {
         super(name);
+    }
+
+    /// Preserves native assistant blocks and tool execution errors from the context.
+    override JSONValue buildCompletionPayload(ref Context context, ToolRegistry tools = ToolRegistry.init)
+    {
+        JSONValue[] messages;
+        foreach (message; context.messages)
+        {
+            if (auto assistant = cast(AssistantMessage)message)
+            {
+                JSONValue raw = assistant.raw;
+                if (raw.type == JSONType.object && "content" in raw && raw["content"].type == JSONType.array)
+                {
+                    messages ~= JSONValue(["role": JSONValue("assistant"), "content": raw["content"]]);
+                    continue;
+                }
+            }
+
+            JSONValue msg = message.toJSON();
+            if (auto result = cast(ToolMessage)message)
+            {
+                if (result.isError)
+                    msg["is_error"] = JSONValue(true);
+            }
+            messages ~= msg;
+        }
+        return buildCompletionPayload(JSONValue(messages), tools);
     }
 
     /**
@@ -119,41 +147,86 @@ class ClaudeModelConfig : ModelConfig
 
         string systemPrompt = system;
 
-        if (input.type == JSONType.array)
-        {
-            JSONValue[] remainingMessages;
-            foreach (msg; input.array)
-            {
-                if ("role" in msg && msg["role"].type == JSONType.string && msg["role"].str == "system")
-                {
-                    if ("content" in msg && msg["content"].type == JSONType.string)
-                    {
-                        if (systemPrompt.length > 0)
-                            systemPrompt ~= "\n"~msg["content"].str;
-                        else
-                            systemPrompt = msg["content"].str;
-                    }
-                }
-                else
-                {
-                    remainingMessages ~= msg;
-                }
-            }
-            ret["messages"] = JSONValue(remainingMessages);
-        }
-        else
-        {
-            ret["messages"] = JSONValue.emptyArray;
-            JSONValue message = JSONValue.emptyObject;
-            message["role"] = JSONValue("user");
-            message["content"] = input;
-            ret["messages"].array ~= message;
-        }
+        ret["messages"] = buildMessages(input, systemPrompt);
 
         if (systemPrompt.length > 0)
             ret["system"] = JSONValue(systemPrompt);
 
         return ret;
+    }
+
+    private static JSONValue buildMessages(JSONValue input, ref string systemPrompt)
+    {
+        if (input.type != JSONType.array)
+            return JSONValue([JSONValue(["role": JSONValue("user"), "content": input])]);
+
+        JSONValue[] messages;
+        bool collectingResults;
+        foreach (msg; input.array)
+        {
+            string role;
+            if (msg.type == JSONType.object && "role" in msg && msg["role"].type == JSONType.string)
+                role = msg["role"].str;
+
+            if (role == "system")
+            {
+                if ("content" in msg && msg["content"].type == JSONType.string)
+                {
+                    if (systemPrompt.length > 0)
+                        systemPrompt ~= "\n";
+                    systemPrompt ~= msg["content"].str;
+                }
+                continue;
+            }
+            if (role == "tool")
+            {
+                if ("tool_call_id" !in msg)
+                    throw new FormatException("Tool result is missing its call ID.");
+                JSONValue block = JSONValue([
+                    "type": JSONValue("tool_result"),
+                    "tool_use_id": msg["tool_call_id"],
+                    "content": msg["content"]
+                ]);
+                if ("is_error" in msg)
+                    block["is_error"] = msg["is_error"];
+                if (!collectingResults)
+                    messages ~= JSONValue(["role": JSONValue("user"), "content": JSONValue.emptyArray]);
+                messages[$ - 1]["content"].array ~= block;
+                collectingResults = true;
+                continue;
+            }
+
+            collectingResults = false;
+            if (role == "assistant" && "tool_calls" in msg)
+                messages ~= JSONValue(["role": msg["role"], "content": assistantContent(msg)]);
+            else
+                messages ~= msg;
+        }
+        return JSONValue(messages);
+    }
+
+    private static JSONValue assistantContent(JSONValue msg)
+    {
+        JSONValue blocks = JSONValue.emptyArray;
+        if ("content" in msg && msg["content"].type == JSONType.string && msg["content"].str.length)
+            blocks.array ~= JSONValue(["type": JSONValue("text"), "text": msg["content"]]);
+        else if ("content" in msg && msg["content"].type == JSONType.array)
+            blocks.array = msg["content"].array.dup;
+
+        foreach (call; msg["tool_calls"].array)
+        {
+            JSONValue func = call["function"];
+            JSONValue input = parseJSON(func["arguments"].str);
+            if (input.type != JSONType.object)
+                throw new FormatException("Tool input must be an object for call '"~call["id"].str~"'.");
+            blocks.array ~= JSONValue([
+                "type": JSONValue("tool_use"),
+                "id": call["id"],
+                "name": func["name"],
+                "input": input
+            ]);
+        }
+        return blocks;
     }
 
     /**
