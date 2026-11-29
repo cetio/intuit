@@ -141,6 +141,10 @@ class AssistantMessage : IMessage
     string text()
         => _index < _completion.choices.length ? _completion.choices[_index].text : null;
 
+    /// Gets the provider response for the selected choice.
+    package(intuit) JSONValue raw()
+        => _index < _completion.choices.length ? _completion.choices[_index].raw : JSONValue.init;
+
     /// Gets the tool calls issued by the selected choice.
     ToolCall[] toolCalls()
         => _index < _completion.choices.length ? _completion.choices[_index].toolCalls : null;
@@ -179,6 +183,8 @@ class AssistantMessage : IMessage
 class ToolMessage : IMessage
 {
     private string _toolCallId;
+    /// Whether execution of the tool failed or was denied.
+    bool isError;
     private JSONValue _content;
 
     /**
@@ -187,10 +193,12 @@ class ToolMessage : IMessage
      * Params:
      *  toolCallId = The id of the originating tool call.
      *  content = The tool result content as JSON.
+     *  isError = Whether execution failed or was denied.
      */
-    this(string toolCallId, JSONValue content)
+    this(string toolCallId, JSONValue content, bool isError = false)
     {
         _toolCallId = toolCallId;
+        this.isError = isError;
         _content = content;
     }
 

@@ -151,7 +151,7 @@ private Completion requestCompletion(R)(R router)
         throw new Exception("Router has no active model set.");
 
     ModelConfig cfg = router.config();
-    JSONValue payload = cfg.buildCompletionPayload(router.context.toJSON(), router.tools);
+    JSONValue payload = cfg.buildCompletionPayload(router.context, router.tools);
     JSONValue resp = router._completions(payload);
     Completion ret = cfg.parseCompletionResponse(resp);
     router.context.assistant(ret);

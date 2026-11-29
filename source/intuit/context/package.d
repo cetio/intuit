@@ -98,12 +98,13 @@ struct Context
      * Params:
      *  toolCallId = The id of the tool call this result belongs to.
      *  data = The tool result content.
+     *  isError = Whether execution failed or was denied.
      *
      * Returns:
      *  A reference to this context for chaining.
      */
-    ref Context tool(T)(string toolCallId, T data)
-        => append(new ToolMessage(toolCallId, data.toJSON()));
+    ref Context tool(T)(string toolCallId, T data, bool isError = false)
+        => append(new ToolMessage(toolCallId, data.toJSON(), isError));
 
     /// Serializes all messages into a JSONValue array.
     JSONValue toJSON()
@@ -188,7 +189,7 @@ struct Context
                 output = JSONValue(calls[i].policyResult.message);
                 break;
             }
-            tool(calls[i].id, output);
+            tool(calls[i].id, output, calls[i].policyResult.status != ToolPolicyStatus.Allowed);
         }
     }
 }
