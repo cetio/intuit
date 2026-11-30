@@ -13,12 +13,10 @@ import intuit.model;
 import intuit.response;
 import intuit.tool;
 
-import std.conv : to;
-import std.json : JSONValue, JSONType, parseJSON;
-import std.net.curl : CurlException, CurlOption, CurlTimeoutException, HTTP;
-import std.string : assumeUTF;
+package(intuit) import intuit.provider.http : request;
+import std.json : JSONValue, JSONType;
 import std.traits : isArray;
-import core.time : Duration, MonoTime;
+import core.time : Duration;
 
 /// Interface for LLM endpoint implementations.
 interface IEndpoint
@@ -62,124 +60,6 @@ interface IEndpoint
 
     /// Sets the HTTP connection timeout.
     void connectTimeout(Duration timeout);
-}
-
-/**
- * Sends a JSON request using an HTTP client with the given headers.
- *
- * When `headers` is non-null, all pre-set headers on the HTTP client are
- * cleared and replaced with the provided map. When null, pre-set headers
- * are preserved.
- *
- * Params:
- *  http = The HTTP client.
- *  method = The HTTP method.
- *  url = The full request URL.
- *  headers = Request headers. Clears pre-set headers when non-null.
- *  payload = Optional JSON payload for requests with a body.
- *
- * Returns:
- *  The parsed JSON response.
- *
- * Throws:
- *  EndpointException subclasses on HTTP failures.
- *  TransportException subclasses on transport failures.
- *  MalformedResponseException if the response body is invalid JSON.
- */
-package(intuit) JSONValue request(
-    ref HTTP http,
-    HTTP.Method method,
-    string url,
-    string[string] headers = null,
-    JSONValue payload = JSONValue.init,
-)
-{
-    MonoTime start = MonoTime.currTime;
-
-    if (headers !is null)
-    {
-        http.clearRequestHeaders();
-        foreach (string key, string value; headers)
-            http.addRequestHeader(key, value);
-    }
-
-    http.url = url;
-    http.method = method;
-
-    const(ubyte)[] body;
-    if (payload.type != JSONType.null_)
-        body = cast(const(ubyte)[])payload.toString();
-
-    if (method == HTTP.Method.post || method == HTTP.Method.put || method == HTTP.Method.patch)
-    {
-        size_t offset;
-        http.contentLength = body.length;
-        http.onSend = delegate size_t(void[] buffer) {
-            if (offset >= body.length)
-                return 0;
-
-            size_t count = body.length - offset;
-            if (count > buffer.length)
-                count = buffer.length;
-
-            buffer[0..count] = cast(void[])body[offset..offset + count];
-            offset += count;
-            return count;
-        };
-    }
-    else if (method == HTTP.Method.del)
-    {
-        http.onSend = delegate size_t(void[] buffer) {
-            return 0;
-        };
-    }
-    else
-        http.onSend = null;
-
-    ushort status;
-    string reason;
-    ubyte[] responseBody;
-    http.onReceiveStatusLine = delegate void(HTTP.StatusLine line) {
-        status = line.code;
-        reason = line.reason.idup;
-    };
-    http.onReceive = delegate size_t(ubyte[] chunk) {
-        if (chunk !is null)
-            responseBody ~= chunk;
-        return chunk.length;
-    };
-
-    try
-    {
-        http.handle.set(CurlOption.encoding, "");
-        http.handle.set(CurlOption.http_content_decoding, 1L);
-        http.perform();
-    }
-    catch (CurlTimeoutException error)
-        throw new RequestTimeoutException(method.to!string, url, error.msg);
-    catch (CurlException error)
-        throw new TransportException(method.to!string, url, error.msg);
-
-    string content = responseBody is null ? null : responseBody.assumeUTF().idup;
-
-    if (status == 401 || status == 403)
-        throw new AuthException(method.to!string, url, status, reason, content);
-
-    if (status == 429)
-        throw new RateLimitException(method.to!string, url, status, reason, content);
-
-    if (status < 200 || status >= 300)
-        throw new EndpointException(method.to!string, url, status, reason, content);
-
-    JSONValue ret;
-    try
-        ret = content.parseJSON();
-    catch (Exception)
-        throw new MalformedResponseException("Endpoint returned invalid JSON.", content);
-
-    long usecs = (MonoTime.currTime - start).total!"usecs";
-    ret["latency"] = JSONValue(usecs / 1000.0f);
-    return ret;
 }
 
 /**
