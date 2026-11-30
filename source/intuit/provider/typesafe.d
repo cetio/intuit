@@ -68,11 +68,23 @@ class TypeSafe : OpenAI
     override JSONValue _completions(ModelConfig cfg, JSONValue payload)
     {
         throw new EndpointException(
-            "POST",
-            "chat/completions",
-            0,
-            "not supported",
-            "TypeSafe does not support completions.",
+            "POST", 
+            "chat/completions", 
+            0, 
+            "Not supported", 
+            "TypeSafe does not support completions"
+        );
+    }
+
+    override void _streamCompletions(ModelConfig cfg, JSONValue payload, void delegate(string, string) onEvent)
+    {
+        // Same as normal completions.
+        throw new EndpointException(
+            "POST", 
+            "chat/completions", 
+            0, 
+            "Not supported", 
+            "TypeSafe does not support completions"
         );
     }
 

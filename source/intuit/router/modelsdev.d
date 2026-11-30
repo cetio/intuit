@@ -94,6 +94,11 @@ public:
         throw new Exception("models.dev router currently only supports catalog access.");
     }
 
+    override void _streamCompletions(JSONValue payload, void delegate(string, string) onEvent)
+    {
+        throw new Exception("models.dev router currently only supports catalog access.");
+    }
+
     override JSONValue _decisions(JSONValue payload)
     {
         throw new Exception("models.dev router currently only supports catalog access.");

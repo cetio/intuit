@@ -129,6 +129,11 @@ public:
         );
     }
 
+    override void _streamCompletions(ModelConfig cfg, JSONValue payload, void delegate(string, string) onEvent)
+    {
+        _http.streamRequest(_url~"/v1/messages", buildHeaders(), payload, onEvent);
+    }
+
     override JSONValue _decisions(ModelConfig cfg, JSONValue payload)
     {
         throw new EndpointException(

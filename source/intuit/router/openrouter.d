@@ -140,6 +140,11 @@ public:
             decorate(payload),
         );
 
+    override void _streamCompletions(JSONValue payload, void delegate(string, string) onEvent)
+    {
+        _http.streamRequest(_url~"/api/v1/chat/completions", buildHeaders(), decorate(payload), onEvent);
+    }
+
     override JSONValue _decisions(JSONValue payload)
     {
         if (provider.type != JSONType.null_)

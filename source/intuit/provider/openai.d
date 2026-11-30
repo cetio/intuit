@@ -125,6 +125,11 @@ public:
         );
     }
 
+    override void _streamCompletions(ModelConfig cfg, JSONValue payload, void delegate(string, string) onEvent)
+    {
+        _http.streamRequest(_url~"/v1/chat/completions", buildHeaders(), payload, onEvent);
+    }
+
     deprecated("The legacy completions API is deprecated. Use chat completions instead.")
     Completion legacyCompletions(JSONValue payload)
     {

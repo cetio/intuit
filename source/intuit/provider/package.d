@@ -13,7 +13,7 @@ import intuit.model;
 import intuit.response;
 import intuit.tool;
 
-package(intuit) import intuit.provider.http : request;
+package(intuit) import intuit.provider.http : request, streamRequest;
 import std.json : JSONValue, JSONType;
 import std.traits : isArray;
 import core.time : Duration;
@@ -49,6 +49,8 @@ interface IEndpoint
 
     /// Sends a raw completions request. Use `completions` instead.
     JSONValue _completions(ModelConfig cfg, JSONValue payload);
+    /// Sends a streaming completions request. Use `streamCompletions` instead.
+    void _streamCompletions(ModelConfig cfg, JSONValue payload, void delegate(string, string) onEvent);
     /// Sends a raw embeddings request. Use `embeddings` instead.
     JSONValue _embeddings(ModelConfig cfg, JSONValue payload);
 
@@ -119,10 +121,43 @@ Completion completions(E, D)(E ep, string modelName, auto ref D data, int maxToo
     }
     else
     {
-        JSONValue payload = cfg.buildCompletionPayload(data.toJSON(), ep.tools);
+        JSONValue payload = completionPayload(cfg, data, ep.tools);
         JSONValue resp = ep._completions(cfg, payload);
         return cfg.parseCompletionResponse(resp);
     }
+}
+
+/**
+ * Streams one completion request, delivering provider events on the calling thread.
+ *
+ * Params:
+ *   ep = The endpoint to send the request to.
+ *   modelName = The model name.
+ *   data = The input data or conversation context.
+ *   onEvent = Receives the SSE event name and data. May throw to stop the request.
+ */
+void streamCompletions(E, D)(
+    E ep,
+    string modelName,
+    ref D data,
+    void delegate(string, string) onEvent,
+)
+    if (is(E : IEndpoint))
+{
+    if (onEvent is null)
+        throw new FormatException("Streaming requires an event callback.");
+
+    ModelConfig cfg = ep.config(modelName);
+    JSONValue payload = completionPayload(cfg, data, ep.tools);
+    payload["stream"] = JSONValue(true);
+    ep._streamCompletions(cfg, payload, onEvent);
+}
+
+/// ditto
+void streamCompletions(E, D)(E ep, string modelName, D data, void delegate(string, string) onEvent)
+    if (is(E : IEndpoint))
+{
+    streamCompletions(ep, modelName, data, onEvent);
 }
 
 deprecated("The legacy completions API is deprecated. Use chat completions instead.")
@@ -156,11 +191,19 @@ Decision decisions(E, D)(
     return cfg.parseDecisionResponse(ep._decisions(cfg, payload), questions);
 }
 
+package(intuit) JSONValue completionPayload(D)(ModelConfig cfg, ref D data, ToolRegistry tools)
+{
+    static if (is(D == Context))
+        JSONValue input = data.toJSON(preserveNative: cast(ClaudeModelConfig)cfg !is null);
+    else
+        JSONValue input = data.toJSON();
+    return cfg.buildCompletionPayload(input, tools);
+}
+
 private Completion requestCompletion(E)(E ep, ModelConfig cfg, ref Context context)
     if (is(E : IEndpoint))
 {
-    JSONValue messages = context.toJSON(preserveNative: cast(ClaudeModelConfig)cfg !is null);
-    JSONValue payload = cfg.buildCompletionPayload(messages, ep.tools);
+    JSONValue payload = completionPayload(cfg, context, ep.tools);
     JSONValue resp = ep._completions(cfg, payload);
     Completion ret = cfg.parseCompletionResponse(resp);
     context.assistant(ret);

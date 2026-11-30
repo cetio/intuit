@@ -10,7 +10,8 @@ public import intuit.router.zen;
 import intuit.context;
 import intuit.json : toJSON;
 import intuit.model;
-import intuit.provider.claude.model : ClaudeModelConfig;
+import intuit.exception : FormatException;
+import intuit.provider : completionPayload;
 import intuit.response;
 import intuit.tool : ToolRegistry;
 
@@ -52,6 +53,8 @@ interface IRouter
 
     /// Sends a raw completions request. Use `completions` instead.
     JSONValue _completions(JSONValue payload);
+    /// Sends a streaming completions request. Use `streamCompletions` instead.
+    void _streamCompletions(JSONValue payload, void delegate(string, string) onEvent);
     /// Sends a raw embeddings request. Use `embeddings` instead.
     JSONValue _embeddings(JSONValue payload);
 
@@ -81,6 +84,26 @@ Completion completions(R)(R router, int maxToolRounds = 8)
     if (is(R : IRouter))
 {
     return completeWithPolicy(router, maxToolRounds);
+}
+
+/**
+ * Streams one completion request using the router's active model and current history.
+ *
+ * Params:
+ *   router = The router to send the request through.
+ *   onEvent = Receives the SSE event name and data. May throw to stop the request.
+ */
+void streamCompletions(R)(R router, void delegate(string, string) onEvent)
+    if (is(R : IRouter))
+{
+    if (onEvent is null)
+        throw new FormatException("Streaming requires an event callback.");
+    if (router.active is null)
+        throw new Exception("Router has no active model set.");
+
+    JSONValue payload = completionPayload(router.config(), router.context, router.tools);
+    payload["stream"] = JSONValue(true);
+    router._streamCompletions(payload, onEvent);
 }
 
 private Completion completeWithPolicy(R)(R router, int maxToolRounds)
@@ -152,8 +175,7 @@ private Completion requestCompletion(R)(R router)
         throw new Exception("Router has no active model set.");
 
     ModelConfig cfg = router.config();
-    JSONValue messages = router.context.toJSON(preserveNative: cast(ClaudeModelConfig)cfg !is null);
-    JSONValue payload = cfg.buildCompletionPayload(messages, router.tools);
+    JSONValue payload = completionPayload(cfg, router.context, router.tools);
     JSONValue resp = router._completions(payload);
     Completion ret = cfg.parseCompletionResponse(resp);
     router.context.assistant(ret);

@@ -4,7 +4,7 @@ module intuit.router.zen;
 import intuit.context;
 import intuit.exception : EndpointException, FormatException;
 import intuit.model;
-import intuit.provider : request;
+import intuit.provider : request, streamRequest;
 import intuit.provider.claude.model : ClaudeModelConfig;
 import intuit.router.details;
 import intuit.router;
@@ -116,35 +116,16 @@ public:
 
     override JSONValue _completions(JSONValue payload)
     {
-        if (payload.type != JSONType.object || "model" !in payload
-            || payload["model"].type != JSONType.string || payload["model"].str.length == 0)
-            throw new FormatException("OpenCode Zen completion payload requires a non-empty string model.");
+        string[string] headers;
+        string route = completionRoute(payload, headers);
+        return _http.request(HTTP.Method.post, route, headers, payload);
+    }
 
-        string modelName = payload["model"].str;
-        if (isUnsupported(modelName))
-            throw new EndpointException(
-                "POST",
-                _url~"/zen/v1/chat/completions",
-                0,
-                "not supported",
-                "",
-                "OpenCode Zen does not support the API family for model "~modelName~".",
-            );
-
-        if (usesMessages(modelName))
-            return _http.request(
-                HTTP.Method.post,
-                _url~"/zen/v1/messages",
-                buildHeaders(true),
-                payload,
-            );
-
-        return _http.request(
-            HTTP.Method.post,
-            _url~"/zen/v1/chat/completions",
-            buildHeaders(),
-            payload,
-        );
+    override void _streamCompletions(JSONValue payload, void delegate(string, string) onEvent)
+    {
+        string[string] headers;
+        string route = completionRoute(payload, headers);
+        _http.streamRequest(route, headers, payload, onEvent);
     }
 
     override JSONValue _decisions(JSONValue payload)
@@ -194,6 +175,28 @@ public:
     }
 
 private:
+    string completionRoute(JSONValue payload, out string[string] headers)
+    {
+        if (payload.type != JSONType.object || "model" !in payload
+            || payload["model"].type != JSONType.string || payload["model"].str.length == 0)
+            throw new FormatException("OpenCode Zen completion payload requires a non-empty string model.");
+
+        string modelName = payload["model"].str;
+        if (isUnsupported(modelName))
+            throw new EndpointException(
+                "POST",
+                _url~"/zen/v1/chat/completions",
+                0,
+                "not supported",
+                "",
+                "OpenCode Zen does not support the API family for model "~modelName~".",
+            );
+
+        bool messages = usesMessages(modelName);
+        headers = buildHeaders(messages);
+        return _url~(messages ? "/zen/v1/messages" : "/zen/v1/chat/completions");
+    }
+
     string[string] buildHeaders(bool messages = false)
     {
         string[string] ret = ["Content-Type": "application/json"];
