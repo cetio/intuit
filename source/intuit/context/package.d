@@ -9,7 +9,7 @@ import intuit.json : toJSON;
 import intuit.response;
 import intuit.tool : Tool, ToolRegistry;
 
-import std.json : JSONValue;
+import std.json : JSONType, JSONValue;
 
 /// Mutable conversation context that accumulates typed messages for LLM requests.
 struct Context
@@ -106,12 +106,35 @@ struct Context
     ref Context tool(T)(string toolCallId, T data, bool isError = false)
         => append(new ToolMessage(toolCallId, data.toJSON(), isError));
 
-    /// Serializes all messages into a JSONValue array.
-    JSONValue toJSON()
+    /// Serializes history, optionally retaining native assistant blocks and tool errors.
+    JSONValue toJSON(bool preserveNative = false)
     {
         JSONValue ret = JSONValue.emptyArray;
         foreach (message; messages)
-            ret.array ~= message.toJSON();
+        {
+            if (preserveNative)
+            {
+                if (AssistantMessage assistant = cast(AssistantMessage)message)
+                {
+                    JSONValue raw = assistant.raw;
+                    if (raw.type == JSONType.object && "content" in raw && raw["content"].type == JSONType.array)
+                    {
+                        ret.array ~= JSONValue(["role": JSONValue(Role.Assistant), "content": raw["content"]]);
+                        continue;
+                    }
+                }
+            }
+            JSONValue json = message.toJSON();
+            if (preserveNative)
+            {
+                if (ToolMessage result = cast(ToolMessage)message)
+                {
+                    if (result.isError)
+                        json["is_error"] = JSONValue(true);
+                }
+            }
+            ret.array ~= json;
+        }
         return ret;
     }
 

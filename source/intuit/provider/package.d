@@ -279,7 +279,8 @@ Decision decisions(E, D)(
 private Completion requestCompletion(E)(E ep, ModelConfig cfg, ref Context context)
     if (is(E : IEndpoint))
 {
-    JSONValue payload = cfg.buildCompletionPayload(context, ep.tools);
+    JSONValue messages = context.toJSON(preserveNative: cast(ClaudeModelConfig)cfg !is null);
+    JSONValue payload = cfg.buildCompletionPayload(messages, ep.tools);
     JSONValue resp = ep._completions(cfg, payload);
     Completion ret = cfg.parseCompletionResponse(resp);
     context.assistant(ret);

@@ -1,7 +1,6 @@
 /// Base model configuration class for model providers.
 module intuit.model;
 
-import intuit.context : Context;
 import intuit.exception : FormatException;
 import intuit.response;
 import intuit.tool;
@@ -116,10 +115,6 @@ class ModelConfig
     {
         this.name = name;
     }
-
-    /// Builds a completion payload from typed conversation history.
-    JSONValue buildCompletionPayload(ref Context context, ToolRegistry tools = ToolRegistry.init)
-        => buildCompletionPayload(context.toJSON(), tools);
 
     /**
      * Builds the completions request payload.

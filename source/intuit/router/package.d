@@ -10,6 +10,7 @@ public import intuit.router.zen;
 import intuit.context;
 import intuit.json : toJSON;
 import intuit.model;
+import intuit.provider.claude.model : ClaudeModelConfig;
 import intuit.response;
 import intuit.tool : ToolRegistry;
 
@@ -151,7 +152,8 @@ private Completion requestCompletion(R)(R router)
         throw new Exception("Router has no active model set.");
 
     ModelConfig cfg = router.config();
-    JSONValue payload = cfg.buildCompletionPayload(router.context, router.tools);
+    JSONValue messages = router.context.toJSON(preserveNative: cast(ClaudeModelConfig)cfg !is null);
+    JSONValue payload = cfg.buildCompletionPayload(messages, router.tools);
     JSONValue resp = router._completions(payload);
     Completion ret = cfg.parseCompletionResponse(resp);
     router.context.assistant(ret);

@@ -1,7 +1,6 @@
 /// Anthropic Claude model implementation with Messages API parameters.
 module intuit.provider.claude.model;
 
-import intuit.context : Context, AssistantMessage, ToolMessage;
 import intuit.exception : EndpointException, FormatException;
 import intuit.json : fromJSON;
 import intuit.model;
@@ -35,33 +34,6 @@ class ClaudeModelConfig : ModelConfig
     this(string name)
     {
         super(name);
-    }
-
-    /// Preserves native assistant blocks and tool execution errors from the context.
-    override JSONValue buildCompletionPayload(ref Context context, ToolRegistry tools = ToolRegistry.init)
-    {
-        JSONValue[] messages;
-        foreach (message; context.messages)
-        {
-            if (auto assistant = cast(AssistantMessage)message)
-            {
-                JSONValue raw = assistant.raw;
-                if (raw.type == JSONType.object && "content" in raw && raw["content"].type == JSONType.array)
-                {
-                    messages ~= JSONValue(["role": JSONValue("assistant"), "content": raw["content"]]);
-                    continue;
-                }
-            }
-
-            JSONValue msg = message.toJSON();
-            if (auto result = cast(ToolMessage)message)
-            {
-                if (result.isError)
-                    msg["is_error"] = JSONValue(true);
-            }
-            messages ~= msg;
-        }
-        return buildCompletionPayload(JSONValue(messages), tools);
     }
 
     /**
