@@ -58,6 +58,17 @@ private class DispatchModelConfig : ModelConfig
     }
 }
 
+@Name("typed message histories produce the default JSON payload")
+unittest
+{
+    ModelConfig cfg = new ModelConfig("test");
+    Context ctx;
+    cfg.buildCompletionPayload(ctx.toJSON())["messages"].should == JSONValue.emptyArray;
+    ctx.user("First").assistant("Second");
+    cfg.buildCompletionPayload(ctx.toJSON())["messages"].should == parseJSON(
+        `[{"role":"user","content":"First"},{"role":"assistant","content":"Second"}]`);
+}
+
 @Name("deprecated ModelConfig aliases forward through the singular API")
 unittest
 {

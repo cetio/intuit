@@ -1,5 +1,6 @@
 module tests.provider.claude.model;
 
+import intuit.model : ModelConfig;
 import intuit.provider.claude.model;
 import intuit.response;
 import intuit.tool : Tool;
@@ -260,7 +261,7 @@ unittest
     import intuit.context : Context;
     import std.json : parseJSON;
 
-    auto cfg = new ClaudeModelConfig("claude");
+    ModelConfig cfg = new ClaudeModelConfig("claude");
     Context ctx;
     ToolCall[] calls = [
         ToolCall("a", "lookup", parseJSON(`{"key":"one"}`)),
@@ -268,7 +269,7 @@ unittest
     ];
     ctx.assistant("Checking.", calls).tool("b", "failed", true).tool("a", `{"ok":true}`);
     string before = ctx.toJSON().toString();
-    JSONValue messages = cfg.buildCompletionPayload(ctx)["messages"];
+    JSONValue messages = cfg.buildCompletionPayload(ctx.toJSON(preserveNative: true))["messages"];
     messages.should == parseJSON(`[
         {"role":"assistant","content":[
             {"type":"text","text":"Checking."},
@@ -284,7 +285,7 @@ unittest
     cfg.buildCompletionPayload(messages)["messages"].should == messages;
 
     ctx.clear().assistant("", calls[0..1]).tool("a", 1);
-    auto raw = cfg.buildCompletionPayload(ctx.toJSON());
+    JSONValue raw = cfg.buildCompletionPayload(ctx.toJSON());
     raw["messages"][0]["content"].array.length.should == 1;
     raw["messages"][0]["content"][0]["type"].str.should == "tool_use";
 }
@@ -295,10 +296,10 @@ unittest
     import intuit.context : Context;
     import intuit.exception : FormatException;
 
-    auto cfg = new ClaudeModelConfig("claude");
+    ClaudeModelConfig cfg = new ClaudeModelConfig("claude");
     Context ctx;
     ctx.tool("unlinked result");
-    cfg.buildCompletionPayload(ctx).shouldThrow!FormatException;
+    cfg.buildCompletionPayload(ctx.toJSON(preserveNative: true)).shouldThrow!FormatException;
 }
 
 @Name("Claude replays signed assistant content when continuing a tool call")
@@ -307,8 +308,8 @@ unittest
     import intuit.context : Context;
     import std.json : parseJSON;
 
-    auto cfg = new ClaudeModelConfig("claude");
-    auto response = parseJSON(`{"content":[
+    ModelConfig cfg = new ClaudeModelConfig("claude");
+    JSONValue response = parseJSON(`{"content":[
         {"type":"thinking","thinking":"Check inputs.","signature":"signed"},
         {"type":"tool_use","id":"a","name":"lookup","input":{}},
         {"type":"text","text":"One more."},
@@ -317,7 +318,7 @@ unittest
     Context ctx;
     ctx.user("Look up both items.").assistant(cfg.parseCompletionResponse(response));
     ctx.tool("a", 1).tool("b", 2);
-    auto messages = cfg.buildCompletionPayload(ctx)["messages"];
+    JSONValue messages = cfg.buildCompletionPayload(ctx.toJSON(preserveNative: true))["messages"];
     messages[1]["content"].should == response["content"];
     messages[2]["content"].should == parseJSON(`[
         {"type":"tool_result","tool_use_id":"a","content":"1"},
