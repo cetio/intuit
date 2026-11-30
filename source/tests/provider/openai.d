@@ -11,13 +11,9 @@ import intuit.router : IRouter, LiteLLM, ModelsDev, OpenRouter, Zen;
 import intuit.response;
 import unit_threaded;
 
-import std.conv : to;
+import tests.http : withServer;
 import std.json : JSONValue, JSONType, parseJSON;
-import std.socket : InternetAddress, Socket, TcpSocket;
-import std.string : indexOf, split, strip;
-import std.uni : icmp;
-import std.zlib : Compress, HeaderFormat;
-import core.thread : Thread;
+import std.string : indexOf;
 import core.time : Duration, dur;
 
 @Name("Legacy completions return parsed text choices and usage")
@@ -358,111 +354,4 @@ unittest
     completion.usage.totalTokens.should == 20;
     completion.usage.cacheHits.should == 3;
     completion.usage.cacheMisses.should == 12;
-}
-
-private:
-
-void withServer(
-    string response,
-    scope void delegate(string) request,
-    Duration delay = Duration.zero,
-    size_t count = 1,
-    string encoding = null,
-    string status = "200 OK",
-)
-{
-    if (encoding.length > 0)
-    {
-        Compress compressor = new Compress(encoding == "gzip" ? HeaderFormat.gzip : HeaderFormat.deflate);
-        response = cast(string)(compressor.compress(response)~compressor.flush());
-    }
-
-    TcpSocket listener = new TcpSocket();
-    listener.bind(new InternetAddress("127.0.0.1", 0));
-    listener.listen(cast(int)count);
-    scope(exit)
-        listener.close();
-
-    Thread server = new Thread(delegate void() {
-        foreach (i; 0..count)
-        {
-            Socket connection = listener.accept();
-            scope(exit)
-                connection.close();
-
-            if (delay > Duration.zero)
-                Thread.sleep(delay);
-
-            if (response !is null)
-            {
-                ubyte[8192] buffer;
-                size_t bytesReceived;
-                size_t requestLength = size_t.max;
-                while (bytesReceived < buffer.length)
-                {
-                    ptrdiff_t readCount = connection.receive(buffer[bytesReceived..$]);
-                    if (readCount <= 0)
-                        break;
-                    bytesReceived += cast(size_t)readCount;
-
-                    if (requestLength == size_t.max)
-                    {
-                        size_t headersEnd = size_t.max;
-                        for (size_t position; position + 3 < bytesReceived; position++)
-                        {
-                            if (buffer[position] == '\r' && buffer[position + 1] == '\n'
-                                && buffer[position + 2] == '\r' && buffer[position + 3] == '\n')
-                            {
-                                headersEnd = position;
-                                break;
-                            }
-                        }
-
-                        if (headersEnd != size_t.max)
-                        {
-                            size_t bodyLength;
-                            string headers = cast(string)buffer[0..headersEnd];
-                            foreach (line; headers.split("\r\n"))
-                            {
-                                ptrdiff_t separator = line.indexOf(':');
-                                if (separator >= 0
-                                    && line[0..cast(size_t)separator].icmp("Content-Length") == 0)
-                                {
-                                    bodyLength = line[cast(size_t)separator + 1..$].strip.to!size_t;
-                                    break;
-                                }
-                            }
-
-                            requestLength = headersEnd + 4 + bodyLength;
-                        }
-                    }
-
-                    if (requestLength != size_t.max && bytesReceived >= requestLength)
-                        break;
-                }
-                assert(requestLength != size_t.max && bytesReceived >= requestLength);
-
-                string reply = "HTTP/1.1 "~status~"\r\nContent-Type: application/json\r\nContent-Length: "
-                    ~response.length.to!string~"\r\nConnection: close\r\n";
-                if (encoding.length > 0)
-                    reply ~= "Content-Encoding: "~encoding~"\r\n";
-                reply ~= "\r\n"~response;
-
-                size_t bytesSent;
-                while (bytesSent < reply.length)
-                {
-                    ptrdiff_t writeCount = connection.send(reply[bytesSent..$]);
-                    if (writeCount <= 0)
-                        break;
-                    bytesSent += cast(size_t)writeCount;
-                }
-                assert(bytesSent == reply.length);
-            }
-        }
-    });
-    server.start();
-    scope(exit)
-        server.join();
-
-    request("http://127.0.0.1:"~(cast(InternetAddress)listener.localAddress).port.to!string);
 }
