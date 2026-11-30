@@ -253,3 +253,74 @@ unittest
     ClaudeModelConfig cfg = new ClaudeModelConfig("claude-opus-4-8");
     cfg.parseEmbeddingResponse(JSONValue("test")).shouldThrow!Exception;
 }
+
+@Name("Claude translates assistant calls and groups parallel results")
+unittest
+{
+    import intuit.context : Context;
+    import std.json : parseJSON;
+
+    auto cfg = new ClaudeModelConfig("claude");
+    Context ctx;
+    ToolCall[] calls = [
+        ToolCall("a", "lookup", parseJSON(`{"key":"one"}`)),
+        ToolCall("b", "lookup", parseJSON(`{"key":"two"}`))
+    ];
+    ctx.assistant("Checking.", calls).tool("b", "failed", true).tool("a", `{"ok":true}`);
+    string before = ctx.toJSON().toString();
+    JSONValue messages = cfg.buildCompletionPayload(ctx)["messages"];
+    messages.should == parseJSON(`[
+        {"role":"assistant","content":[
+            {"type":"text","text":"Checking."},
+            {"type":"tool_use","id":"a","name":"lookup","input":{"key":"one"}},
+            {"type":"tool_use","id":"b","name":"lookup","input":{"key":"two"}}
+        ]},
+        {"role":"user","content":[
+            {"type":"tool_result","tool_use_id":"b","content":"failed","is_error":true},
+            {"type":"tool_result","tool_use_id":"a","content":"{\"ok\":true}"}
+        ]}
+    ]`);
+    ctx.toJSON().toString().should == before;
+    cfg.buildCompletionPayload(messages)["messages"].should == messages;
+
+    ctx.clear().assistant("", calls[0..1]).tool("a", 1);
+    auto raw = cfg.buildCompletionPayload(ctx.toJSON());
+    raw["messages"][0]["content"].array.length.should == 1;
+    raw["messages"][0]["content"][0]["type"].str.should == "tool_use";
+}
+
+@Name("Claude requires a call ID to translate a tool result")
+unittest
+{
+    import intuit.context : Context;
+    import intuit.exception : FormatException;
+
+    auto cfg = new ClaudeModelConfig("claude");
+    Context ctx;
+    ctx.tool("unlinked result");
+    cfg.buildCompletionPayload(ctx).shouldThrow!FormatException;
+}
+
+@Name("Claude replays signed assistant content when continuing a tool call")
+unittest
+{
+    import intuit.context : Context;
+    import std.json : parseJSON;
+
+    auto cfg = new ClaudeModelConfig("claude");
+    auto response = parseJSON(`{"content":[
+        {"type":"thinking","thinking":"Check inputs.","signature":"signed"},
+        {"type":"tool_use","id":"a","name":"lookup","input":{}},
+        {"type":"text","text":"One more."},
+        {"type":"tool_use","id":"b","name":"lookup","input":{}}
+    ],"stop_reason":"tool_use"}`);
+    Context ctx;
+    ctx.user("Look up both items.").assistant(cfg.parseCompletionResponse(response));
+    ctx.tool("a", 1).tool("b", 2);
+    auto messages = cfg.buildCompletionPayload(ctx)["messages"];
+    messages[1]["content"].should == response["content"];
+    messages[2]["content"].should == parseJSON(`[
+        {"type":"tool_result","tool_use_id":"a","content":"1"},
+        {"type":"tool_result","tool_use_id":"b","content":"2"}
+    ]`);
+}

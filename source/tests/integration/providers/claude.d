@@ -77,4 +77,39 @@ version(integration)
         });
         validateCompletion(ret, ctx);
     }
+
+    @Name("Claude completes a tool round trip") @Serial
+    unittest
+    {
+        string[string] env = environment.toAA();
+        TestSettings options = TestSettings(env);
+
+        string url;
+        string model;
+        if (!providerScenario(
+                env,
+                "Claude tool round trip",
+                "INTUIT_TEST_CLAUDE_URL",
+                "INTUIT_TEST_CLAUDE_MODEL",
+                url,
+                model,
+            ))
+            return;
+
+        Claude endpoint = new Claude(
+            normalizeBaseUrl(url), env.get("ANTHROPIC_API_KEY", null),
+        );
+        applyTimeouts(endpoint, options);
+        ModelConfig cfg = endpoint.config(model);
+        cfg.maxTokens = options.maxTokens;
+
+        Context ctx;
+        toolRoundTrip(ctx, endpoint.tools, cfg, () {
+            Completion ret;
+            sanitized("Claude tool completion request", {
+                ret = completions(endpoint, model, ctx, 0);
+            });
+            return ret;
+        });
+    }
 }
