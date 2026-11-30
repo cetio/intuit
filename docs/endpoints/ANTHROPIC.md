@@ -37,8 +37,6 @@ String system messages are removed from the message array and joined with newlin
 
 `setResponseSchema` places the normalized schema under `output_config.format`. Tool-choice values map to Anthropic's `auto`, `any`, and `none` forms, and a required tool uses its name. Tool definitions use `input_schema`.
 
-Other message objects are passed through after system extraction. In particular, the adapter doesn't translate shared OpenAI-style assistant tool calls and tool-result messages into Anthropic request content blocks. Tool registration and response parsing work, but the shared tool round-trip examples aren't a complete Anthropic conversation adapter.
-
 ## Responses
 
 Text blocks populate `Choice.text`. Thinking blocks populate `Choice.reasoning`, while redacted thinking becomes `[redacted thinking]`. Tool-use blocks become shared `ToolCall` values.

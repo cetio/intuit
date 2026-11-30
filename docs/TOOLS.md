@@ -189,7 +189,7 @@ Automatic rounds are kept in the context. Inspect stored `AssistantMessage` valu
 - function `name`, optional `description`, and `parameters`
 - tool choice as a string or named function object
 
-`ClaudeModelConfig` translates definitions to Anthropic's shape with `name`, optional `description`, and `input_schema`. It parses `tool_use` blocks into shared calls, but doesn't translate shared tool history back into Anthropic request blocks. See the [Anthropic limitations](endpoints/ANTHROPIC.md#payload-translation).
+Claude supports the shared tool execution loop. To report a manual tool failure, use `context.tool(id, message, true)`.
 
 `QwenModelConfig` accepts native OpenAI-compatible calls and also extracts supported Qwen custom XML and Hermes JSON-in-XML tool calls. Extracted calls receive synthetic IDs.
 

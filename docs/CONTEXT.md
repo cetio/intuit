@@ -70,8 +70,6 @@ Every message implements `IMessage`, which exposes `role` and `toJSON()`.
 
 `AssistantMessage` retains the complete `Completion`, selected choice index, token usage, text, and tool calls. This allows context compaction to account for usage reported by earlier requests.
 
-All messages serialize to OpenAI-style objects. `ClaudeModelConfig` translates string system messages to the Anthropic top-level `system` field, but doesn't convert shared tool history to Anthropic content blocks. See [Anthropic](endpoints/ANTHROPIC.md#payload-translation).
-
 ## Tool Messages
 
 A tool-result message references the originating call ID.

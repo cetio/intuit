@@ -39,7 +39,7 @@ Activation preserves history and updates the compactor limit only when the catal
 
 ## Configuration and Limitations
 
-Use [Models](../MODELS.md) for base settings and [Anthropic](../endpoints/ANTHROPIC.md) for `ClaudeModelConfig` settings and message-translation limits. The Messages path has the same shared tool-history limitation described there.
+Use [Models](../MODELS.md) for base settings and [Anthropic](../endpoints/ANTHROPIC.md) for `ClaudeModelConfig` settings.
 
 The Chat Completions path uses the base parser, not Qwen XML extraction. Zen doesn't implement the Responses API, Gemini-native requests, decisions, embeddings, or streaming.
 
