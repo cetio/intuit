@@ -70,11 +70,11 @@ cfg.maxTokens = 1024;
 | [LiteLLM](LITELLM.md) | `LiteLLM` | Catalog only. |
 | [Models.dev](MODELSDEV.md) | `ModelsDev` | Catalog only, without authentication. |
 
-Provider and model support still determines whether a particular request works. Catalog metadata doesn't guarantee inference support, and streaming isn't implemented.
+OpenRouter and Zen support [streaming completions](../RESPONSES.md#streaming-completions) when the selected model supports them.
 
 ## Conversation History
 
-Completion requests use and update the router's `Context`. Embedding and decision requests use the active model but don't change conversation history.
+`completions` updates the router's `Context`. Embedding and decision requests use the active model but don't change conversation history.
 
 Changing models preserves history. If you want to keep history yourself and name a model per request, use an [endpoint](../endpoints/README.md) instead.
 

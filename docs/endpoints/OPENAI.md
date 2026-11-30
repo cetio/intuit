@@ -18,7 +18,7 @@ Use the server's base URL without `/v1` or a trailing slash. Intuit appends path
 | Operation | Path |
 | --- | --- |
 | Model discovery | `GET /v1/models` |
-| Chat completions | `POST /v1/chat/completions` |
+| Chat completions, including [streaming](../RESPONSES.md#streaming-completions) | `POST /v1/chat/completions` |
 | Embeddings | `POST /v1/embeddings` |
 | Decisions | `POST /v1/decisions` |
 
@@ -38,4 +38,4 @@ OpenAI-compatible describes a payload shape, not identical behavior across serve
 
 The parser accepts ordinary message text, structured text/reasoning content, and native function tool calls. It preserves raw responses for provider fields outside the shared types. Qwen XML tool calls require the [Qwen](QWEN.md) adapter.
 
-Streaming and the OpenAI Responses API aren't implemented. `legacyCompletions(ep, payload)` still sends `/v1/completions`, but it's deprecated in favor of chat completions.
+The OpenAI Responses API is unsupported. `legacyCompletions(ep, payload)` still sends `/v1/completions`, but it's deprecated in favor of chat completions.

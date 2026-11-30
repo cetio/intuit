@@ -61,7 +61,7 @@ Routers expose model catalogs through `IRouter`. OpenRouter and Zen also support
 | [LiteLLM](docs/routers/LITELLM.md) | Catalog only. |
 | [Models.dev](docs/routers/MODELSDEV.md) | Catalog only, without authentication. |
 
-See [Routers](docs/routers/README.md) for usage and [Model Catalogs](docs/routers/CATALOG.md) for discovery. Streaming isn't implemented.
+See [Routers](docs/routers/README.md) for usage and [Model Catalogs](docs/routers/CATALOG.md) for discovery.
 
 ## Documentation
 

@@ -62,4 +62,4 @@ Nonempty router options are added after model payload construction, so they can 
 
 Metadata includes descriptions, context/output limits, architecture modalities, and advertised parameters. Input/output prices are converted from USD per token to USD per million tokens. Detailed pricing tiers and other provider metadata aren't represented by `ModelDetails`.
 
-Catalog entries can describe operations a particular account or deployment doesn't support. For decisions, choose a System One-compatible model ID and follow [Decisions](../DECISIONS.md). Streaming isn't implemented.
+Catalog entries can describe operations a particular account or deployment doesn't support. For decisions, choose a System One-compatible model ID and follow [Decisions](../DECISIONS.md).

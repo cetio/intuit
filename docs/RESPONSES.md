@@ -41,6 +41,36 @@ JSONValue parsed = result.json;
 
 `text(index)`, `reasoning(index)`, and `json(index)` select another choice. `json()` is appropriate only when the choice contains JSON text. Invalid JSON throws `MalformedResponseException`, preserving the response in `rawText` and the candidate text in `candidateText`. It doesn't validate a response schema.
 
+## Streaming completions
+
+`streamCompletions` delivers server-sent events on the calling thread. This OpenAI-compatible example prints answer text as it arrives.
+
+```d
+import intuit;
+import std.json : JSONType, JSONValue, parseJSON;
+import std.stdio : stdout;
+
+OpenAI ep = new OpenAI("http://localhost:1234");
+streamCompletions(ep, "llama3", "Say hello.", (string event, string data) {
+    if (data == "[DONE]")
+        return;
+    JSONValue chunk = parseJSON(data);
+    if ("error" in chunk)
+        throw new Exception(chunk["error"].toString());
+    foreach (choice; chunk["choices"].array)
+    {
+        JSONValue* text = "content" in choice["delta"];
+        if (text && text.type == JSONType.string)
+            stdout.write(text.str);
+    }
+    stdout.flush();
+});
+```
+
+The callback receives the provider's event name (default `"message"`) and data as strings you can keep. The call returns when the transfer ends. Check the provider's terminal marker if you need to confirm completion. Throwing from the callback stops the request and propagates the exception. Reuse the client after the call returns.
+
+Pass a `Context` to send history. For a router, append the prompt with `router.context.user(prompt)`, then call `streamCompletions(router, onEvent)`. Your application assembles the reply, updates history, and handles tool calls.
+
 ## Choice
 
 A `Choice` represents one generated alternative:

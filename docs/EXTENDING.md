@@ -82,6 +82,10 @@ High-level completion functions append user input and assistant responses. Don't
 
 Model activation and catalog loading belong to the router implementation. Preserve history when changing models, and document how activation affects the compactor. Catalog-only implementations should reject inference operations rather than implying that catalog entries are executable.
 
+## Streaming adapters
+
+Implement `_streamCompletions` with the same arguments as `_completions` plus a `void delegate(string, string)` callback. The payload already includes `stream: true`. Send it on the chat route and pass each event's name and data to the callback as it arrives. If an `OpenAI` subclass changes or disables its chat route, override both methods.
+
 ## Tests
 
 Test builders and parsers with fixed JSON before making live requests. Check provider errors, missing fields, unsupported operations, and preservation of raw responses. For decision adapters, test answer ordering and names, refusals, typed choices, score ranges, and probability conversion.
