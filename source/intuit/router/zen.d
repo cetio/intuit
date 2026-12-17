@@ -80,11 +80,9 @@ public:
 
         _active = modelName;
         config(modelName);
-        if (auto details = modelName in _catalog)
-        {
-            if (details.contextLength > 0)
-                _context.compactor.maxTokens = details.contextLength;
-        }
+        ModelDetails* details = modelName in _catalog;
+        if (_context.compactor !is null && details !is null && details.contextLength > 0)
+            _context.compactor.maxTokens = details.contextLength;
     }
 
     override ModelConfig config()

@@ -103,7 +103,8 @@ public:
 
         _active = modelName;
         config(modelName);
-        if (auto details = modelName in _catalog)
+        ModelDetails* details = modelName in _catalog;
+        if (_context.compactor !is null && details !is null)
             _context.compactor.maxTokens = details.contextLength;
     }
 
@@ -225,7 +226,7 @@ private:
         if (includeReasoning)
         {
             JSONValue reasoning = "reasoning" in payload && payload["reasoning"].type == JSONType.object
-                ? payload["reasoning"]
+                ? JSONValue(payload["reasoning"].object.dup)
                 : JSONValue.emptyObject;
             reasoning["exclude"] = JSONValue(false);
             payload["reasoning"] = reasoning;

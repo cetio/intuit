@@ -134,7 +134,10 @@ unittest
             OpenRouter router = new OpenRouter("key", url);
             router.title = "fixture";
             router.transforms = ["middle-out"];
+            router.config("model").params = parseJSON(`{"reasoning":{"exclude":true,"effort":"low"}}`);
+            router.includeReasoning = true;
             exerciseRouter(router, "model");
+            router.config().params["reasoning"]["exclude"].boolean.should == true;
         }, catalog: true);
     compareRequests("/zen/v1/chat/completions", ["Authorization: Bearer key"], (string url) {
         exerciseRouter(new Zen("key", url), "qwen3-coder");
@@ -240,5 +243,9 @@ void compareRequests(string path, string[] headers, scope void delegate(string) 
     if (path.endsWith("/messages"))
         payload["messages"][1]["content"][0]["signature"].str.should == "sig";
     if (path.startsWith("/api/"))
+    {
         payload["transforms"][0].str.should == "middle-out";
+        payload["reasoning"]["exclude"].boolean.should == false;
+        payload["reasoning"]["effort"].str.should == "low";
+    }
 }

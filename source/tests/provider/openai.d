@@ -303,6 +303,22 @@ unittest
     completion.reasoning.should == "First inspect the clues. Then answer.";
 }
 
+@Name("Router activation respects disabled compaction")
+unittest
+{
+    withServer(`{"data":[{"id":"model","context_length":4096}]}`, (string url) {
+        IRouter[] routers = [cast(IRouter)new OpenRouter(null, url), cast(IRouter)new Zen(null, url)];
+        foreach (router; routers)
+        {
+            router.active("model");
+            router.context.compactor.maxTokens.should == 4096;
+            router.context.compactor = null;
+            router.active("model");
+            router.context.compactor.shouldBeNull;
+        }
+    }, count: 2);
+}
+
 @Name("ModelConfig exposes truncated Gemma reasoning outside raw JSON")
 unittest
 {
