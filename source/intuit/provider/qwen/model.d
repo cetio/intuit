@@ -1,18 +1,15 @@
 /// Qwen model implementation with Qwen-specific parameters.
 module intuit.provider.qwen.model;
 
-import intuit.exception : EndpointException;
 import intuit.model;
 import intuit.response;
 import intuit.tool;
 
-import std.algorithm.searching : canFind;
+import std.algorithm.searching : canFind, skipOver, startsWith;
 import std.conv : to;
 import std.format : format;
 import std.json : JSONType, JSONValue, parseJSON;
-import std.math : isNaN;
-import std.regex;
-import std.string : indexOf, strip, toLower;
+import std.string : indexOf, strip;
 
 /// Qwen-compatible model with XML tool-call extraction fallback.
 class QwenModelConfig : ModelConfig
@@ -104,6 +101,11 @@ class QwenModelConfig : ModelConfig
         Completion ret = super.parseCompletionResponse(json);
         foreach (ref choice; ret.choices)
         {
+            if (choice.finishReason == FinishReason.Length || choice.finishReason == FinishReason.MaxTokens)
+            {
+                choice.toolCalls = null;
+                continue;
+            }
             if (choice.toolCalls.length == 0 && choice.text.length > 0)
                 extractXMLToolCalls(choice);
         }
@@ -111,128 +113,117 @@ class QwenModelConfig : ModelConfig
     }
 
 private:
-    /// Attempts to extract tool calls from XML tags embedded in choice text.
-    /// Supports both Qwen3-Coder custom XML and Qwen2.5+/Qwen3 JSON-in-XML formats.
+    /// Keep the original text unless the entire batch of calls is complete.
     static void extractXMLToolCalls(ref Choice choice)
     {
-        if (!choice.text.canFind("<tool_call>"))
-            return;
-
-        ToolCall[] customCalls = parseCustomXMLToolCalls(choice.text);
-        if (customCalls.length > 0)
+        string remaining = choice.text;
+        string prose;
+        ToolCall[] calls;
+        while (true)
         {
-            choice.toolCalls = customCalls;
-            choice.text = stripXMLToolCalls(choice.text);
-            return;
-        }
+            ptrdiff_t start = remaining.indexOf("<tool_call>");
+            if (start < 0)
+                break;
 
-        ToolCall[] jsonCalls = parseJSONInXMLToolCalls(choice.text);
-        if (jsonCalls.length > 0)
-        {
-            choice.toolCalls = jsonCalls;
-            choice.text = stripXMLToolCalls(choice.text);
-        }
-    }
+            prose ~= remaining[0..start];
+            remaining = remaining[start + "<tool_call>".length..$];
+            ptrdiff_t end = remaining.indexOf("</tool_call>");
+            if (end < 0)
+                return;
 
-    /// Parses Qwen3-Coder custom XML tool calls from text.
-    static ToolCall[] parseCustomXMLToolCalls(string text)
-    {
-        ToolCall[] ret;
-        if (!text.canFind("<function="))
-            return ret;
-
-        auto toolCallRe = ctRegex!(r"<tool_call>(.*?)</tool_call>|<tool_call>(.*?)$", "s");
-        auto funcRe = ctRegex!(r"<function=(.*?)</function>|<function=(.*)$", "s");
-        auto paramRe = ctRegex!(
-            r"<parameter=(.*?)(?:</parameter>|(?=<parameter=)|(?=</function>)|$)", "s"
-        );
-
-        foreach (tcMatch; text.matchAll(toolCallRe))
-        {
-            string block = tcMatch.captures[1];
-            if (block.length == 0)
-                block = tcMatch.captures[2];
-            if (block.length == 0)
-                continue;
-
-            foreach (funcMatch; block.matchAll(funcRe))
+            string block = remaining[0..end].strip;
+            remaining = remaining[end + "</tool_call>".length..$];
+            if (block.startsWith("<function="))
             {
-                string funcBlock = funcMatch.captures[1];
-                if (funcBlock.length == 0)
-                    funcBlock = funcMatch.captures[2];
-                if (funcBlock.length == 0)
-                    continue;
-
-                ptrdiff_t gt = funcBlock.indexOf(">");
-                if (gt < 0)
-                    continue;
-
-                string funcName = funcBlock[0..gt].strip;
-                string paramsStr = funcBlock[gt + 1..$];
-
-                JSONValue args = JSONValue.emptyObject;
-                foreach (paramMatch; paramsStr.matchAll(paramRe))
+                while (block.length)
                 {
-                    string paramBlock = paramMatch.captures[1];
-                    if (paramBlock.length == 0)
-                        continue;
-
-                    ptrdiff_t pgt = paramBlock.indexOf(">");
-                    if (pgt < 0)
-                        continue;
-
-                    string paramName = paramBlock[0..pgt].strip;
-                    string paramValue = paramBlock[pgt + 1..$].strip;
-                    args[paramName] = tryConvertValue(paramValue);
+                    ToolCall call;
+                    if (!readFunction(block, call))
+                        return;
+                    call.id = generateToolCallId(calls.length);
+                    calls ~= call;
                 }
-
-                ToolCall call;
-                call.id = generateToolCallId(ret.length);
-                call.name = funcName;
-                call.arguments = args;
-                ret ~= call;
             }
-        }
-        return ret;
-    }
-
-    /// Parses JSON-in-XML tool calls (Hermes-style used by Qwen2.5/Qwen3).
-    static ToolCall[] parseJSONInXMLToolCalls(string text)
-    {
-        ToolCall[] ret;
-        // Match content between <tool_call> and </tool_call>
-        Regex!char re = ctRegex!(r"<tool_call>\s*(\{.*?\})\s*</tool_call>", "s");
-        foreach (m; text.matchAll(re))
-        {
-            try
+            else
             {
-                JSONValue json = parseJSON(m.captures[1]);
                 ToolCall call;
-                call.id = generateToolCallId(ret.length);
-                if ("name" in json)
-                    call.name = json["name"].str;
-                else if ("function" in json)
-                    call.name = json["function"].str;
-
-                if ("arguments" in json && json["arguments"].type == JSONType.object)
-                    call.arguments = json["arguments"];
-                else if ("parameters" in json && json["parameters"].type == JSONType.object)
-                    call.arguments = json["parameters"];
-
-                if (call.name.length > 0)
-                    ret ~= call;
+                if (!readJSONCall(block, call))
+                    return;
+                call.id = generateToolCallId(calls.length);
+                calls ~= call;
             }
-            catch (Exception) { }
         }
-        return ret;
+
+        if (calls.length)
+        {
+            choice.toolCalls = calls;
+            choice.text = (prose ~ remaining).strip;
+        }
     }
 
-    /// Removes XML tool-call blocks from text, preserving any leading/trailing prose.
-    static string stripXMLToolCalls(string text)
+    /// Reads one Qwen3-Coder function and its parameters.
+    static bool readFunction(ref string block, out ToolCall call)
     {
-        return text.replaceAll(ctRegex!(r"<tool_call>.*?</tool_call>", "s"), "")
-            .replaceAll(ctRegex!(r"<tool_call>.*$", "s"), "")
-            .strip();
+        if (!block.skipOver("<function="))
+            return false;
+        ptrdiff_t end = block.indexOf('>');
+        if (end < 0)
+            return false;
+        call.name = block[0..end].strip;
+        if (!call.name.length || call.name.canFind('<'))
+            return false;
+
+        call.arguments = JSONValue.emptyObject;
+        block = block[end + 1..$].strip;
+        while (block.skipOver("<parameter="))
+        {
+            end = block.indexOf('>');
+            if (end < 0)
+                return false;
+            string name = block[0..end].strip;
+            if (!name.length || name.canFind('<'))
+                return false;
+
+            block = block[end + 1..$];
+            end = block.indexOf("</parameter>");
+            if (end < 0)
+                return false;
+            string value = block[0..end];
+            if (value.canFind("<parameter=") || value.canFind("</function>"))
+                return false;
+            call.arguments[name] = tryConvertValue(value);
+            block = block[end + "</parameter>".length..$].strip;
+        }
+        if (!block.skipOver("</function>"))
+            return false;
+        block = block.strip;
+        return true;
+    }
+
+    /// Reads a Hermes-style JSON call.
+    static bool readJSONCall(string block, out ToolCall call)
+    {
+        try
+        {
+            JSONValue json = parseJSON(block);
+            if (json.type != JSONType.object)
+                return false;
+            if ("name" in json)
+                call.name = json["name"].str;
+            else if ("function" in json)
+                call.name = json["function"].str;
+
+            if ("arguments" in json)
+                call.arguments = json["arguments"];
+            else if ("parameters" in json)
+                call.arguments = json["parameters"];
+            else
+                call.arguments = JSONValue.emptyObject;
+
+            return call.name.length > 0 && call.arguments.type == JSONType.object;
+        }
+        catch (Exception)
+            return false;
     }
 
     /// Generates a synthetic tool call ID for XML-extracted calls.

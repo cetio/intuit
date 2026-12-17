@@ -41,4 +41,6 @@ Native OpenAI-style `tool_calls` take precedence. When no native calls are prese
 
 It accepts Qwen3-Coder function/parameter tags and Hermes-style JSON-in-XML forms. Extracted calls populate `Choice.toolCalls`, receive synthetic IDs, and are removed from `Choice.text`. Surrounding prose is preserved. Unrecognized blocks aren't guaranteed to produce calls.
 
+If any XML call is incomplete, the parser leaves the entire response in `Choice.text` and extracts no calls. A finish reason of `length` or `max_tokens` also suppresses native and XML tool calls. The original response remains available in `Completion.raw`.
+
 Extraction doesn't authorize execution. Use the shared [Tools](../TOOLS.md) workflow to register functions, evaluate policy, and handle pending calls.
