@@ -136,6 +136,8 @@ OpenAI-compatible responses use `prompt_tokens`, `completion_tokens`, and relate
 
 Providers may omit usage fields. Missing counts remain zero, while missing floating-point latency defaults to `NaN`. During automatic tool rounds, each completion has its own usage. The final returned completion doesn't aggregate all rounds.
 
+OpenAI-compatible completions raise `MalformedResponseException` if cached tokens exceed prompt tokens.
+
 ## Embeddings
 
 `embeddings` returns `Embedding!T` for one input or `Embedding!T[]` for an input array:

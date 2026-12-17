@@ -58,6 +58,29 @@ private class DispatchModelConfig : ModelConfig
     }
 }
 
+@Name("Nested text inherits reasoning from the enclosing field or block")
+unittest
+{
+    ModelConfig cfg = new ModelConfig("test");
+    Completion result = cfg.parseCompletionResponse(parseJSON(`{"choices":[{"message":{
+        "content":[{"type":"text","text":"answer"},{"type":"thinking","content":{"type":"text","text":"a"}}],
+        "reasoning":[{"type":"text","text":"b"}],
+        "reasoning_content":{"type":"text","text":"c"}
+    }}]}`));
+    result.text.should == "answer";
+    result.reasoning.should == "abc";
+}
+
+@Name("Cached completion input cannot exceed prompt usage")
+unittest
+{
+    ModelConfig cfg = new ModelConfig("test");
+    JSONValue response = parseJSON(`{"usage":{"prompt_tokens":3,"prompt_tokens_details":{"cached_tokens":4}}}`);
+    cfg.parseCompletionResponse(response).shouldThrow!MalformedResponseException;
+    response["usage"]["prompt_tokens"] = JSONValue(4);
+    cfg.parseCompletionResponse(response).usage.cacheMisses.should == 0;
+}
+
 @Name("typed message histories produce the default JSON payload")
 unittest
 {
