@@ -197,6 +197,7 @@ Completion parseCompletionResponse(JSONValue json, string modelName = null)
             ret.usage.cacheHits = fromJSON!size_t(usage["prompt_tokens_details"]["cached_tokens"]);
         if (ret.usage.cacheHits > ret.usage.promptTokens)
             throw new MalformedResponseException("Cached tokens exceed prompt tokens.", json.toString());
+            
         ret.usage.cacheMisses = ret.usage.promptTokens - ret.usage.cacheHits;
     }
 

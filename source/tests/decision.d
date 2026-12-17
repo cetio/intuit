@@ -47,6 +47,7 @@ unittest
         "usage": {"input_tokens": 20, "output_tokens": 5, "total_tokens": 25,
                   "input_tokens_details": {"cached_tokens": 3}}
     }`);
+
     Decision ret = cfg.parseDecisionResponse(json);
     ret.answers.length.should == 4;
     ret.answer("urgent").probability.should == 0;
@@ -54,7 +55,9 @@ unittest
     ret.answer(1).probabilities[1].value.type.should == JSONType.string;
     ret.answer(2).score.should == 0.25;
     ret.answer("blocked").type.should == DecisionType.Refusal;
+
     assert(ret.answer("blocked").probability.isNaN);
+
     ret.usage.modelName.should == "resolved";
     ret.usage.promptTokens.should == 20;
     ret.usage.completionTokens.should == 5;
@@ -92,7 +95,9 @@ unittest
     payload["state"]["ticket"].str.should == "Help";
     payload["questions"]["route"]["criteria"]["billing"].str.should == "Payments";
     payload["questions"]["severity"]["criteria"][0].str.should == "Low: Minor";
+
     assert("input" !in payload);
+
     string predicateName;
     foreach (string name, JSONValue question; payload["questions"].object)
     {
@@ -114,7 +119,9 @@ unittest
     ret.answer.probability.should == 0.9;
     ret.answer.name.should == "";
     ret.answer("route").choice.str.should == "support";
+
     assert(ret.answer("route").confidence.isNaN);
+
     ret.answer("severity").probabilities[0].value.integer.should == 0;
     ret.answer("severity").probabilities[0].label.should == "Low";
     ret.usage.totalTokens.should == 16;
@@ -146,6 +153,7 @@ unittest
     TypeSafe ep = new TypeSafe();
     assert(cast(SystemOneModelConfig)ep.config("jev-latest") !is null);
     assert(ep.config("jev-latest") is ep.config("jev-latest"));
+
     SystemOneModelConfig cfg = new SystemOneModelConfig("jev-latest");
     DecisionQuestion question;
     question.instructions = "Urgent?";
