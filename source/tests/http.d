@@ -2,7 +2,7 @@
 module tests.http;
 
 import core.thread : Thread;
-import core.time : Duration, seconds;
+import core.time : Duration, MonoTime, seconds;
 import std.conv : to;
 import std.socket : InternetAddress, Socket, SocketOption, SocketOptionLevel, SocketSet, TcpSocket;
 import std.string : indexOf, splitLines, strip;
@@ -51,9 +51,19 @@ void withServer(scope void delegate(string) request, void delegate(Socket) respo
     Thread server = new Thread(delegate void() {
         foreach (i; 0..count)
         {
-            SocketSet ready = new SocketSet();
-            ready.add(listener);
-            assert(Socket.select(ready, null, null, 3.seconds) == 1, "Missing fixture request.");
+            MonoTime deadline = MonoTime.currTime + 3.seconds;
+            int result;
+            do
+            {
+                Duration remaining = deadline - MonoTime.currTime;
+                if (remaining <= Duration.zero)
+                    break;
+                SocketSet ready = new SocketSet();
+                ready.add(listener);
+                result = Socket.select(ready, null, null, remaining);
+            }
+            while (result == -1); // Interrupted while waiting for the client.
+            assert(result == 1, "Missing fixture request.");
             Socket connection = listener.accept();
             scope(exit)
                 connection.close();

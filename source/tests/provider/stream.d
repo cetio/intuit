@@ -184,6 +184,7 @@ void exerciseEndpoint(IEndpoint endpoint)
 
 void exerciseRouter(IRouter router, string model)
 {
+    router.operationTimeout = 5.seconds;
     router.active(model);
     prepare(router.context, router.tools);
     JSONValue history = router.context.toJSON(true);
