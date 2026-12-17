@@ -40,6 +40,8 @@ Schema generation supports these parameter types:
 
 Every named generated parameter is required. Names come from the declaration, with `param0`, `param1`, and so on as fallbacks when identifiers aren't available. Default D arguments aren't inferred as optional.
 
+The wrapper rejects integer arguments outside the D parameter's range before calling the function.
+
 Return values are converted with Intuit's `toJSON`. A `void` function returns an empty JSON object from its wrapper.
 
 ```d

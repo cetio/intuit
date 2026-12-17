@@ -132,10 +132,10 @@ T fromJSON(T)(JSONValue json)
         switch (json.type)
         {
         case JSONType.integer:
-            return cast(T)json.integer;
+            return json.integer.to!T;
 
         case JSONType.uinteger:
-            return cast(T)json.uinteger;
+            return json.uinteger.to!T;
 
         case JSONType.string:
             if (json.str is null)

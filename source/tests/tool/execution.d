@@ -68,6 +68,23 @@ unittest
     result.integer.should == 7;
 }
 
+@Name("Integer arguments outside the parameter range fail before invocation")
+unittest
+{
+    import std.conv : ConvOverflowException;
+
+    ToolRegistry registry;
+    registry.add!add();
+    JSONValue args = JSONValue.emptyObject;
+    args["b"] = JSONValue(0);
+    args["a"] = JSONValue(4294967297L);
+    registry.get("add").impl(args).shouldThrow!ConvOverflowException;
+    args["a"] = JSONValue(ulong.max);
+    registry.get("add").impl(args).shouldThrow!ConvOverflowException;
+    args["a"] = JSONValue(int.min);
+    registry.get("add").impl(args).integer.should == int.min;
+}
+
 @Name("sole JSONValue parameter receives whole object")
 unittest
 {
